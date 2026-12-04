@@ -35,6 +35,7 @@ ALLOWED_FILES = {
     "playerFrameGroups",
     "playerFrameParts",
     "rankMatchSeasons",
+    "customProfileDecalIllustrationResources",
 }
 
 
