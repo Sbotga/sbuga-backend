@@ -31,6 +31,10 @@ ALLOWED_FILES = {
     "honorGroups",
     "bondsHonors",
     "bondsHonorWords",
+    "playerFrames",
+    "playerFrameGroups",
+    "playerFrameParts",
+    "rankMatchSeasons",
 }
 
 
