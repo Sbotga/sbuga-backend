@@ -26,6 +26,7 @@ ALLOWED_FILES = {
     "outsideCharacters",
     "unitProfiles",
     "skills",
+    "stamps",
 }
 
 
