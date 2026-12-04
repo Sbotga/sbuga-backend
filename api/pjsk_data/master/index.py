@@ -27,6 +27,10 @@ ALLOWED_FILES = {
     "unitProfiles",
     "skills",
     "stamps",
+    "honors",
+    "honorGroups",
+    "bondsHonors",
+    "bondsHonorWords",
 }
 
 
