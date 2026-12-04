@@ -123,14 +123,18 @@ def _romanize_alias(alias: str) -> list[str]:
 async def _build_song_maps(
     jp_client: PJSKClient, en_client: PJSKClient, app: SbugaFastAPI
 ) -> None:
-    jp_musics, en_musics, jp_difficulties, en_difficulties, aliases = (
-        await asyncio.gather(
-            jp_client.get_master("musics"),
-            en_client.get_master("musics"),
-            jp_client.get_master("musicDifficulties"),
-            en_client.get_master("musicDifficulties"),
-            get_song_aliases(app),
-        )
+    (
+        jp_musics,
+        en_musics,
+        jp_difficulties,
+        en_difficulties,
+        aliases,
+    ) = await asyncio.gather(
+        jp_client.get_master("musics"),
+        en_client.get_master("musics"),
+        jp_client.get_master("musicDifficulties"),
+        en_client.get_master("musicDifficulties"),
+        get_song_aliases(app),
     )
 
     jp_ids = {m["id"] for m in jp_musics}

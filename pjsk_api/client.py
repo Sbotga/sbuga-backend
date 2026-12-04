@@ -33,9 +33,7 @@ class RequestData(BaseModel, Generic[T]):
     params: Optional[dict] = None
     response_model: Optional[Type[T]] = None
 
-    trailing_slash: bool = (
-        False  # because VERY rarely, some routes have a trailing slash (don't ask me lol)
-    )
+    trailing_slash: bool = False  # because VERY rarely, some routes have a trailing slash (don't ask me lol)
 
     model_config = {"arbitrary_types_allowed": True}
 
