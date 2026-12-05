@@ -61,7 +61,7 @@ def _cleanup_cache():
 async def get_profile(
     request: Request,
     user_id: int,
-    region: Literal["en", "jp", "tw", "kr"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     fresh: bool = False,
 ):
     app: SbugaFastAPI = request.app

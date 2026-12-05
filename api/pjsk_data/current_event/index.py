@@ -136,7 +136,7 @@ async def _save_cache(data: dict, cache_path: Path) -> None:
 )
 async def current_event(
     request: Request,
-    region: Literal["en", "jp", "tw", "kr"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     fresh: bool = False,
 ):
     app: SbugaFastAPI = request.app

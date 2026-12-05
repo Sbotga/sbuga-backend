@@ -239,7 +239,7 @@ def _build_music_simple(
 )
 async def get_musics_simple(
     request: Request,
-    region: Literal["en", "jp", "tw", "kr"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     image_type: Literal["webp", "png"] = "webp",
     ignore_leak: bool = False,
 ):
@@ -360,7 +360,7 @@ async def get_musics_simple(
 )
 async def get_musics(
     request: Request,
-    region: Literal["en", "jp", "tw", "kr"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     image_type: Literal["webp", "png"] = "webp",
     ignore_leak: bool = False,
 ):

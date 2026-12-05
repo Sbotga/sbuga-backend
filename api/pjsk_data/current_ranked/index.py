@@ -165,7 +165,7 @@ async def _save_cache(data: dict, cache_path: Path) -> None:
     },
     tags=["PJSK Data"],
 )
-async def current_ranked(request: Request, region: Literal["en", "jp", "tw", "kr"]):
+async def current_ranked(request: Request, region: Literal["en", "jp", "tw", "kr", "cn"]):
     app: SbugaFastAPI = request.app
 
     client = app.pjsk_clients.get(region)

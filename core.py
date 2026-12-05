@@ -151,7 +151,7 @@ class SbugaFastAPI(FastAPI):
             await asyncio.sleep(tick - now)
 
             needs_rebuild = False
-            for region in ("en", "jp", "tw", "kr"):
+            for region in ("en", "jp", "tw", "kr", "cn"):
                 client = self.pjsk_clients.get(region)
                 if not client:
                     continue
@@ -216,7 +216,7 @@ class SbugaFastAPI(FastAPI):
 
             # ROW sessions/tokens expire if left idle — proactively re-auth every
             # cycle so they refresh before expiry (dead accounts get recreated).
-            for region in ["tw", "kr"]:
+            for region in ["tw", "kr", "cn"]:
                 client = self.pjsk_clients.get(region)
                 if not client or not client.is_authenticated:
                     continue

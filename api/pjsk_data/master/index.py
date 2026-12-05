@@ -63,7 +63,7 @@ ALLOWED_FILES = {
 async def get_master_file(
     request: Request,
     file: str,
-    region: Literal["en", "jp", "tw", "kr"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
 ):
     app: SbugaFastAPI = request.app
 
