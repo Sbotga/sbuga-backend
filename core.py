@@ -1,4 +1,4 @@
-import asyncio, time, subprocess, sys
+import asyncio, time
 from fastapi import FastAPI, Request
 from fastapi import status, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -121,7 +121,6 @@ class SbugaFastAPI(FastAPI):
             ssl="disable",  # XXX: todo, lazy for now
         )
 
-        await self._start_gorgon_subprocess()
         asyncio.create_task(self._set_en_pjsk_client())
         asyncio.create_task(self._set_jp_pjsk_client())
         asyncio.create_task(self._set_tw_pjsk_client())
@@ -243,6 +242,18 @@ class SbugaFastAPI(FastAPI):
         await self._client_ready()
 
     async def _set_row_pjsk_client(self, region: str):
+        # nothing else revives a region whose startup failed, so keep trying
+        delay = 120
+        while True:
+            try:
+                await self._start_row_pjsk_client(region)
+                return
+            except Exception as e:
+                print(f"[{region}] Client startup failed: {e!r}, retrying in {delay}s")
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 1800)
+
+    async def _start_row_pjsk_client(self, region: str):
         get_version = _get_version_fns[region]
         data = await get_version()
         client = PJSKClient(
@@ -253,9 +264,13 @@ class SbugaFastAPI(FastAPI):
             ab_version=data.get("ab_version"),
         )
         await client.start()
-        await authenticate_client_row(client)
-        await ensure_updated_masterdata(client)
-        await ensure_updated_assetinfo(client)
+        try:
+            await authenticate_client_row(client)
+            await ensure_updated_masterdata(client)
+            await ensure_updated_assetinfo(client)
+        except Exception:
+            await client.close()
+            raise
         # asyncio.create_task(download_and_process_assets(client))
         await set_client(region, client)
         # await self._client_ready()
@@ -337,14 +352,6 @@ class SbugaFastAPI(FastAPI):
         for client in self.pjsk_clients.values():
             if client:
                 await client.close()
-        try:
-            self._gorgon_proc.kill()
-        except:
-            pass
-        try:
-            self._gorgon_proc.terminate()
-        except:
-            pass
 
     def openapi(self):
         if self.openapi_schema:
@@ -355,71 +362,3 @@ class SbugaFastAPI(FastAPI):
                 operation.get("responses", {}).pop("422", None)
         self.openapi_schema = schema
         return self.openapi_schema
-
-    async def _clear_stale_gorgon(self, cs: aiohttp.ClientSession) -> None:
-        """Kill an orphaned helper from a previous (hard-killed) run.
-
-        A live listener on 5001 that doesn't answer /kill is not ours — refuse
-        to start rather than silently use an unknown process for signing."""
-        timeout = aiohttp.ClientTimeout(total=3)
-        try:
-            async with cs.get("http://127.0.0.1:5001", timeout=timeout):
-                pass
-        except Exception:
-            return  # nothing listening
-
-        print("Stale gorgon helper on port 5001, killing it")
-        try:
-            async with cs.post("http://127.0.0.1:5001/kill", timeout=timeout) as resp:
-                if resp.status == 404:
-                    raise RuntimeError(
-                        "Port 5001 is in use by an unknown process (no /kill "
-                        "route) — refusing to start"
-                    )
-        except RuntimeError:
-            raise
-        except Exception:
-            pass  # helper died before the response flushed — that's a kill
-
-        for _ in range(20):
-            try:
-                async with cs.get("http://127.0.0.1:5001", timeout=timeout):
-                    pass
-            except Exception:
-                return  # port freed
-            await asyncio.sleep(0.25)
-        raise RuntimeError("Stale gorgon helper did not release port 5001")
-
-    async def _start_gorgon_subprocess(self):
-        async with aiohttp.ClientSession() as cs:
-            await self._clear_stale_gorgon(cs)
-
-            proc = subprocess.Popen(
-                [sys.executable, "-m", "pjsk_api.gorgon"],
-                stdin=subprocess.DEVNULL,
-                stdout=None,
-                stderr=None,
-                close_fds=True,
-                **(
-                    {"creationflags": subprocess.CREATE_NO_WINDOW}
-                    if sys.platform == "win32"
-                    else {}
-                ),
-            )
-            self._gorgon_proc = proc
-
-            print("Waiting for gorgon header helper")
-            # the helper imports androidemu before binding, which takes ~30s+
-            for _ in range(180):
-                try:
-                    async with cs.get("http://127.0.0.1:5001") as resp:
-                        if resp.status == 200:
-                            break
-                except Exception:
-                    pass
-                await asyncio.sleep(0.5)
-            else:
-                proc.kill()  # don't leave the half-started helper orphaned
-                raise RuntimeError("Gorgon header subprocess did not start in time")
-
-        print("Gorgon header subprocess started")
