@@ -33,6 +33,10 @@ class RequestData(BaseModel, Generic[T]):
     params: Optional[dict] = None
     response_model: Optional[Type[T]] = None
 
+    keyset: Optional[tuple[bytes, bytes]] = (
+        None  # override the decrypt keyset (ROW cdn master-data uses its own)
+    )
+
     trailing_slash: bool = False  # because VERY rarely, some routes have a trailing slash (don't ask me lol)
 
     model_config = {"arbitrary_types_allowed": True}
@@ -70,6 +74,9 @@ class PJSKClient:
         self.num_users = min(max(1, num_users), MAX_USERS)
 
         self.is_authenticated: bool = False
+        # ROW fallback: fake-id login + cdn only, no realtime/game routes. serves cached
+        # masterdata/assets and keeps running version/asset update checks.
+        self.data_only: bool = False
         self.got_426: bool = False
 
         self.data_path: Path = Path("pjsk_api") / "data" / region
@@ -141,9 +148,9 @@ class PJSKClient:
         packed = packb(data, use_single_float=True)
         return encrypt(packed, self.keyset)
 
-    def _unpack(self, data: bytes) -> Any:
+    def _unpack(self, data: bytes, keyset: tuple[bytes, bytes] | None = None) -> Any:
         try:
-            decrypted = decrypt(data, self.keyset)
+            decrypted = decrypt(data, keyset or self.keyset)
             return unpackb(decrypted, raw=False, strict_map_key=False)
         except Exception:
             return data
@@ -198,7 +205,7 @@ class PJSKClient:
             if session_token:
                 slot.session._default_headers.update({"X-Session-Token": session_token})
 
-            result = self._unpack(raw)
+            result = self._unpack(raw, req.keyset)
 
             # row responses leave userCard/honors schema-encoded - restore them per the bundle's
             # route decorators before anyone (or a response model) reads the response

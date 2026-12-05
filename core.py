@@ -25,6 +25,7 @@ from pjsk_api.requests.authenticate_client_row import (
 from pjsk_api.requests.ensure_updated_masterdata import ensure_updated_masterdata
 from pjsk_api.requests.ensure_updated_assetinfo import ensure_updated_assetinfo
 from pjsk_api.requests.check_data_update import check_data_update
+from pjsk_api.requests.data_only import run_data_only_update
 from pjsk_api.asset_handlers import download_and_process_assets
 from pjsk_api.requests.request_handling import request_with_retry
 from pjsk_api.app_ver_hash import get_en, get_jp, get_tw, get_kr, get_cn
@@ -125,9 +126,10 @@ class SbugaFastAPI(FastAPI):
         asyncio.create_task(self._set_jp_pjsk_client())
         asyncio.create_task(self._set_tw_pjsk_client())
         asyncio.create_task(self._set_kr_pjsk_client())
-        # asyncio.create_task(self._set_cn_pjsk_client()) # NOTE: does not work
+        asyncio.create_task(self._set_cn_pjsk_client())
         asyncio.create_task(self._periodic_update_check())
         asyncio.create_task(self._periodic_data_update_check())
+        asyncio.create_task(self._periodic_row_data_only_check())
 
     async def _client_ready(self):
         global _clients_ready
@@ -173,6 +175,22 @@ class SbugaFastAPI(FastAPI):
                 en = self.pjsk_clients.get("en")
                 if jp and en:
                     asyncio.create_task(rebuild_maps(jp, en, self))
+
+    async def _periodic_row_data_only_check(self):
+        """Fixed-interval cdn refresh for ROW regions in data-only mode. They have no
+        realtime session, so the per-minute /home/refresh probe can't gate them; instead
+        re-scan the cdn masterdata/asset versions and update when they advance."""
+        await asyncio.sleep(120)
+        while True:
+            for region in ("tw", "kr", "cn"):
+                client = self.pjsk_clients.get(region)
+                if not client or not client.data_only:
+                    continue
+                try:
+                    await run_data_only_update(client)
+                except Exception as e:
+                    print(f"[{region}] Data-only update check failed: {e!r}")
+            await asyncio.sleep(600)
 
     async def _periodic_update_check(self):
         await asyncio.sleep(60)
@@ -266,12 +284,25 @@ class SbugaFastAPI(FastAPI):
         await client.start()
         try:
             await authenticate_client_row(client)
+        except Exception as e:
+            # ROW live auth (gsdk) is unavailable — run data-only: cdn masterdata + assets
+            # only, with game/realtime routes staying unavailable for the region.
+            print(f"[{region}] Auth failed ({e!r}); starting in data-only mode")
+            try:
+                await run_data_only_update(client)
+            except Exception:
+                await client.close()
+                raise
+            await set_client(region, client)
+            return
+
+        try:
             await ensure_updated_masterdata(client)
             await ensure_updated_assetinfo(client)
         except Exception:
             await client.close()
             raise
-        # asyncio.create_task(download_and_process_assets(client))
+        asyncio.create_task(download_and_process_assets(client))
         await set_client(region, client)
         # await self._client_ready()
 
