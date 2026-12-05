@@ -187,7 +187,8 @@ class SbugaFastAPI(FastAPI):
                 if not client or not client.data_only:
                     continue
                 try:
-                    await run_data_only_update(client)
+                    if await run_data_only_update(client):
+                        asyncio.create_task(download_and_process_assets(client))
                 except Exception as e:
                     print(f"[{region}] Data-only update check failed: {e!r}")
             await asyncio.sleep(600)
@@ -293,6 +294,9 @@ class SbugaFastAPI(FastAPI):
             except Exception:
                 await client.close()
                 raise
+            # like the authenticated regions, always run one asset pass at startup so a
+            # backlog syncs even when the cdn version hasn't advanced since last boot
+            asyncio.create_task(download_and_process_assets(client))
             await set_client(region, client)
             return
 
