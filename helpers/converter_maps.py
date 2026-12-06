@@ -7,6 +7,7 @@ import database
 
 from helpers.fuzzy_matcher import preprocess
 from pjsk_api.client import PJSKClient
+from pjsk_api.constants import REGION_ROW
 
 from typing import TYPE_CHECKING
 
@@ -35,7 +36,13 @@ def _make_romanizer(katsu: cutlet.Cutlet):
 
 ROMANIZERS = [_make_romanizer(k) for k in _KATSU]
 
-_song_maps: dict[str, dict[str, tuple[int, frozenset[str]]]] = {"jp": {}, "en": {}}
+_song_maps: dict[str, dict[str, tuple[int, frozenset[str]]]] = {
+    "jp": {},
+    "en": {},
+    "cn": {},
+    "tw": {},
+    "kr": {},
+}
 _character_map: dict[str, int] = {}
 _event_maps: dict[str, dict[str, int]] = {"jp": {}, "en": {}}
 
@@ -185,6 +192,39 @@ async def _build_song_maps(
 
     _song_maps["jp"] = new_jp
     _song_maps["en"] = new_en
+
+    # ROW regions carry songs jp/en don't (e.g. cn/tw/kr-exclusive releases), so
+    # they need their own index or those songs are unsearchable. Built per-region
+    # from each region's own masterdata; the region-less merge in match_song then
+    # surfaces exclusives alongside jp/en.
+    for region in REGION_ROW:
+        client = app.pjsk_clients.get(region)
+        if client is None:
+            continue
+        try:
+            row_musics, row_difficulties = await asyncio.gather(
+                client.get_master("musics"),
+                client.get_master("musicDifficulties"),
+            )
+        except Exception:
+            continue
+        row_diff_map = _diff_map(row_difficulties)
+        row_ids = {m["id"] for m in row_musics}
+        row_keys_list: list[list[str]] = await asyncio.gather(
+            *[asyncio.to_thread(_romanize_music, m) for m in row_musics]
+        )
+        new_row: dict[str, tuple[int, frozenset[str]]] = {}
+        for music, keys in zip(row_musics, row_keys_list):
+            diffs = row_diff_map.get(music["id"], frozenset())
+            for key in keys:
+                new_row[key] = (music["id"], diffs)
+        for alias, music_id in aliases.items():
+            if music_id not in row_ids:
+                continue
+            diffs = row_diff_map.get(music_id, frozenset())
+            for key in _romanize_alias(alias):
+                new_row[key] = (music_id, diffs)
+        _song_maps[region] = new_row
 
 
 async def _build_event_map(jp_client: PJSKClient, en_client: PJSKClient, app) -> None:

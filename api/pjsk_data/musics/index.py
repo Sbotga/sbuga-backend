@@ -10,14 +10,16 @@ from helpers.converter_maps import _song_maps
 
 router = APIRouter()
 
-# tw/kr assets are not extracted/uploaded (subset of jp, same bundle names) —
-# their asset URLs point at the jp tree instead.
-ASSET_REGION = {"tw": "jp", "kr": "jp"}
+# remap disabled: tw/kr now serve from their own extracted tree, not jp's
+ASSET_REGION: dict[str, str] = {
+    # "tw": "jp",
+    # "kr": "jp",
+}
 
 
 class MusicSearchBody(BaseModel):
     query: str
-    region: Literal["en", "jp"] | None = None
+    region: Literal["en", "jp", "tw", "kr", "cn"] | None = None
     difficulties: (
         list[Literal["easy", "normal", "hard", "expert", "master", "append"]] | None
     ) = None
