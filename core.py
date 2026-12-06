@@ -182,16 +182,28 @@ class SbugaFastAPI(FastAPI):
         realtime session, so the per-minute /home/refresh probe can't gate them; instead
         re-scan the cdn masterdata/asset versions and update when they advance."""
         await asyncio.sleep(120)
+        # ROW song maps can't be built by the jp/en startup rebuild (ROW masterdata
+        # isn't loaded yet then); build them once ROW data is ready and whenever it advances
+        built_row: set[str] = set()
         while True:
+            changed = False
             for region in ("tw", "kr", "cn"):
                 client = self.pjsk_clients.get(region)
                 if not client or not client.data_only:
                     continue
                 try:
                     if await run_data_only_update(client):
+                        changed = True
                         asyncio.create_task(download_and_process_assets(client))
                 except Exception as e:
                     print(f"[{region}] Data-only update check failed: {e!r}")
+
+            present = {r for r in ("tw", "kr", "cn") if self.pjsk_clients.get(r)}
+            jp = self.pjsk_clients.get("jp")
+            en = self.pjsk_clients.get("en")
+            if jp and en and (changed or not present <= built_row):
+                asyncio.create_task(rebuild_maps(jp, en, self))
+                built_row |= present
             await asyncio.sleep(600)
 
     async def _periodic_update_check(self):
