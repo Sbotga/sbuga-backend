@@ -33,7 +33,7 @@ git+https://github.com/UntitledCharts/pjsekai-background-gen-pillow-upd
 # bundle extraction stuff
 UnityPy
 wannacri # NOTE: requires vgmstream
-PyCriCodecsEx # fallback for vgmstream - NOTE: requires ffmpeg for wav -> mp3
+cricodecs # fallback for vgmstream - NOTE: requires ffmpeg for wav -> mp3
 ffmpeg-python # NOTE: requires ffmpeg
 
 # chart generation (also numpy, used by helpers/mirror_chart.py)

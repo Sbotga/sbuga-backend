@@ -26,6 +26,7 @@ from pjsk_api.requests.ensure_updated_masterdata import ensure_updated_masterdat
 from pjsk_api.requests.ensure_updated_assetinfo import ensure_updated_assetinfo
 from pjsk_api.requests.check_data_update import check_data_update
 from pjsk_api.requests.data_only import run_data_only_update
+from pjsk_api.constants import ROW_DATA_ONLY
 from pjsk_api.asset_handlers import download_and_process_assets
 from pjsk_api.requests.request_handling import request_with_retry
 from pjsk_api.app_ver_hash import get_en, get_jp, get_tw, get_kr, get_cn
@@ -283,21 +284,17 @@ class SbugaFastAPI(FastAPI):
             ab_version=data.get("ab_version"),
         )
         await client.start()
+
+        if ROW_DATA_ONLY:
+            await self._start_row_data_only(region, client, "ROW_DATA_ONLY set")
+            return
+
         try:
             await authenticate_client_row(client)
         except Exception as e:
             # ROW live auth (gsdk) is unavailable — run data-only: cdn masterdata + assets
             # only, with game/realtime routes staying unavailable for the region.
-            print(f"[{region}] Auth failed ({e!r}); starting in data-only mode")
-            try:
-                await run_data_only_update(client)
-            except Exception:
-                await client.close()
-                raise
-            # like the authenticated regions, always run one asset pass at startup so a
-            # backlog syncs even when the cdn version hasn't advanced since last boot
-            asyncio.create_task(download_and_process_assets(client))
-            await set_client(region, client)
+            await self._start_row_data_only(region, client, f"Auth failed ({e!r})")
             return
 
         try:
@@ -309,6 +306,18 @@ class SbugaFastAPI(FastAPI):
         asyncio.create_task(download_and_process_assets(client))
         await set_client(region, client)
         # await self._client_ready()
+
+    async def _start_row_data_only(self, region: str, client: PJSKClient, reason: str):
+        print(f"[{region}] {reason}; starting in data-only mode")
+        try:
+            await run_data_only_update(client)
+        except Exception:
+            await client.close()
+            raise
+        # like the authenticated regions, always run one asset pass at startup so a
+        # backlog syncs even when the cdn version hasn't advanced since last boot
+        asyncio.create_task(download_and_process_assets(client))
+        await set_client(region, client)
 
     async def _set_tw_pjsk_client(self):
         await self._set_row_pjsk_client("tw")
@@ -384,7 +393,7 @@ class SbugaFastAPI(FastAPI):
         from pjsk_api.asset_handlers.process import shutdown_extract_executor
 
         shutdown_extract_executor()
-        for client in self.pjsk_clients.values():
+        for client in list(self.pjsk_clients.values()):
             if client:
                 await client.close()
 

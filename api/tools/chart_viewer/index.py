@@ -3,31 +3,20 @@ from fastapi.responses import StreamingResponse, RedirectResponse
 from core import SbugaFastAPI
 from helpers.erroring import ErrorDetailCode, ERROR_RESPONSE, COMMON_RESPONSES
 from helpers.mirror_chart import mirror
-from pjsk_api.asset_handlers.charts import (
-    chart_file,
-    generate_chart_view,
-    jacket_source,
-    score_dir,
-)
 from typing import Literal
-import asyncio
+from io import BytesIO
+import aiohttp
 
 router = APIRouter()
 
-_chart_locks: dict[str, asyncio.Lock] = {}
-_chart_locks_meta = asyncio.Lock()
 
-
-async def _get_chart_lock(key: str) -> asyncio.Lock:
-    async with _chart_locks_meta:
-        if key not in _chart_locks:
-            _chart_locks[key] = asyncio.Lock()
-        return _chart_locks[key]
-
-
-async def _release_chart_lock(key: str) -> None:
-    async with _chart_locks_meta:
-        _chart_locks.pop(key, None)
+def _chart_png_url(
+    app: SbugaFastAPI, region: str, padded_id: str, difficulty: str
+) -> str:
+    return (
+        f"{app.s3_asset_base_url}/pjsk_data/{region}"
+        f"/music/music_score/{padded_id}_01/{difficulty}.png"
+    )
 
 
 @router.get(
@@ -35,9 +24,9 @@ async def _release_chart_lock(key: str) -> None:
     summary="Get chart image",
     description=(
         "Chart image for a music ID / difficulty / region. Un-mirrored charts "
-        "302-redirect to the pre-rendered png on R2. `mirrored` flips the "
-        "lanes horizontally — those are loaded and edited per-request (never "
-        "cached). Charts not yet rendered are generated on first request."
+        "302-redirect to the pre-rendered png on R2. `mirrored` flips the lanes "
+        "horizontally — the un-mirrored png is fetched from R2 and edited "
+        "per-request (never cached)."
     ),
     responses={
         200: {"description": "Chart image (mirrored)."},
@@ -59,61 +48,28 @@ async def get_chart(
 ):
     app: SbugaFastAPI = request.app
 
-    client = app.pjsk_clients.get(region)
-    if not client:
+    if region not in app.pjsk_clients:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=ErrorDetailCode.PJSKClientUnavailable.value,
         )
 
     padded_id = str(music_id).zfill(4)
+    png_url = _chart_png_url(app, region, padded_id, difficulty)
 
     # un-mirrored: redirect to the pre-rendered chart on R2
     if not mirrored:
-        return RedirectResponse(
-            f"{app.s3_asset_base_url}/pjsk_data/{region}"
-            f"/music/music_score/{padded_id}_01/{difficulty}.png"
-        )
+        return RedirectResponse(png_url)
 
-    # mirrored: load the local chart (rendering it if missing) and flip it
-    musics = await client.get_master("musics")
-    music = next((m for m in musics if m["id"] == music_id), None)
-    if not music:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=ErrorDetailCode.NotFound.value,
-        )
-    jacket_path = jacket_source(client.data_path, app.s3_asset_base_url, region, music)
-    score_path = score_dir(client.data_path, padded_id) / f"{difficulty}.txt"
-    png_path = chart_file(client.data_path, padded_id, difficulty, "png")
+    # mirrored: fetch the un-mirrored png from R2 and flip its lanes (never cached)
+    async with aiohttp.ClientSession() as session:
+        async with session.get(png_url) as resp:
+            if resp.status != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=ErrorDetailCode.NotFound.value,
+                )
+            data = await resp.read()
 
-    if not score_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=ErrorDetailCode.NotFound.value,
-        )
-
-    if not png_path.exists():
-        lock_key = f"{region}:{padded_id}:{difficulty}"
-        chart_lock = await _get_chart_lock(lock_key)
-        async with chart_lock:
-            if not png_path.exists():
-                try:
-                    await app.run_blocking(
-                        generate_chart_view,
-                        score_path,
-                        score_dir(client.data_path, padded_id),
-                        difficulty,
-                        music["title"],
-                        jacket_path,
-                        difficulty,
-                    )
-                except Exception:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail=ErrorDetailCode.InternalServerError.value,
-                    )
-        await _release_chart_lock(lock_key)
-
-    mirrored_bytes = await app.run_blocking(mirror, str(png_path))
+    mirrored_bytes = await app.run_blocking(mirror, BytesIO(data))
     return StreamingResponse(mirrored_bytes, media_type="image/png")

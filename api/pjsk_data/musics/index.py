@@ -487,7 +487,7 @@ async def search_musics(
         else:
             result_set = set(results)
             leaked = set(result_set)
-            for region, client in app.pjsk_clients.items():
+            for region, client in list(app.pjsk_clients.items()):
                 musics = await client.get_master("musics")
                 not_leaked_in_region = {
                     music["id"]
