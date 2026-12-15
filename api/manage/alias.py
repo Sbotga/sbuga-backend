@@ -19,7 +19,7 @@ router = APIRouter()
 class AddSongAliasBody(BaseModel):
     music_id: int
     alias: str
-    region: Literal["en", "jp"] | None = None
+    region: Literal["en", "jp", "tw", "kr", "cn"] | None = None
 
 
 class RemoveSongAliasBody(BaseModel):
@@ -29,7 +29,7 @@ class RemoveSongAliasBody(BaseModel):
 class AddEventAliasBody(BaseModel):
     event_id: int
     alias: str
-    region: Literal["en", "jp"] | None = None
+    region: Literal["en", "jp", "tw", "kr", "cn"] | None = None
 
 
 class RemoveEventAliasBody(BaseModel):

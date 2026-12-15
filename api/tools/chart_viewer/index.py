@@ -43,7 +43,7 @@ async def get_chart(
     request: Request,
     music_id: int,
     difficulty: Literal["easy", "normal", "hard", "expert", "master", "append"],
-    region: Literal["en", "jp"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     mirrored: bool = False,
 ):
     app: SbugaFastAPI = request.app

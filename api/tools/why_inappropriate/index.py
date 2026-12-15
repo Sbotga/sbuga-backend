@@ -12,7 +12,7 @@ router = APIRouter()
 
 class CheckWordsBody(BaseModel):
     text: str
-    region: Literal["en", "jp"]
+    region: Literal["en", "jp", "tw", "kr", "cn"]
 
 
 MAX_TEXT_LENGTH = 1024

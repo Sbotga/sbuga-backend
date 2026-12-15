@@ -38,7 +38,7 @@ async def _asset_exists(app: SbugaFastAPI, region: str, asset_path: str) -> bool
     tags=["PJSK Assets"],
 )
 async def get_asset(
-    request: Request, region: Literal["en", "jp", "auto"], asset_path: str
+    request: Request, region: Literal["en", "jp", "tw", "kr", "cn", "auto"], asset_path: str
 ):
     app: SbugaFastAPI = request.app
 

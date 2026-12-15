@@ -42,7 +42,7 @@ def _is_comic(tip: dict) -> bool:
 )
 async def get_comics(
     request: Request,
-    region: Literal["en", "jp"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     image_type: Literal["png", "webp"] = "webp",
 ):
     app: SbugaFastAPI = request.app

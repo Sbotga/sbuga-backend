@@ -40,7 +40,7 @@ router = APIRouter()
 )
 async def get_assetinfo(
     request: Request,
-    region: Literal["en", "jp"] = "jp",
+    region: Literal["en", "jp", "tw", "kr", "cn"] = "jp",
     filter: str = "music/music_score",
     synced: bool = False,
 ):

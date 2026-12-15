@@ -43,7 +43,7 @@ router = APIRouter()
 )
 async def get_stamps(
     request: Request,
-    region: Literal["en", "jp"],
+    region: Literal["en", "jp", "tw", "kr", "cn"],
     image_type: Literal["png", "webp"] = "webp",
 ):
     app: SbugaFastAPI = request.app
