@@ -9,7 +9,13 @@ router = APIRouter()
 ALLOWED_FILES = {
     "events",
     "eventDeckBonuses",
+    "eventCards",
+    "eventRarityBonusRates",
+    "eventCardBonusLimits",
+    "eventHonorBonuses",
     "worldBlooms",
+    "worldBloomDifferentAttributeBonuses",
+    "boosts",
     "gameCharacters",
     "gameCharacterUnits",
     "characterProfiles",
